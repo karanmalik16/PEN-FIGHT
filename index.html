@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0b0b0c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Last Bench" />
+  <title>Last Bench · Pen Fight</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800;900&family=Kalam:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="grain"></div>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div id="hud-p1" class="hud-player">
+        <div id="hud-p1-av" class="av"></div>
+        <div class="who">
+          <div id="hud-p1-name" class="nm"></div>
+          <div id="hud-p1-pen" class="pen"></div>
+        </div>
+        <div id="hud-p1-pips" class="pips"></div>
+      </div>
+      <div class="hud-mid">
+        <div id="hud-turn" class="turn"></div>
+        <div id="hud-teacher" class="bell"></div>
+      </div>
+      <div id="hud-p2" class="hud-player right">
+        <div id="hud-p2-pips" class="pips"></div>
+        <div class="who">
+          <div id="hud-p2-name" class="nm"></div>
+          <div id="hud-p2-pen" class="pen"></div>
+        </div>
+        <div id="hud-p2-av" class="av"></div>
+      </div>
+    </div>
+    <div id="hud-multi" class="hud-multi hidden"></div>
+    <button id="btn-pause" class="pause" aria-label="Pause"><i></i><i></i></button>
+    <div id="controls" class="controls">
+      <div class="seg">
+        <button id="mode-flick" class="on"><b>Flick</b><span>F</span></button>
+        <button id="mode-shove"><b>Shove</b><span>S</span></button>
+      </div>
+      <button id="view-toggle" class="view"><b>Top view</b><span>V</span></button>
+      <button id="view-side" class="view hidden" aria-label="Change view side"><b>↻ Side</b><span>R</span></button>
+    </div>
+    <div id="banner" class="banner"><h1></h1><p></p></div>
+    <div id="toast" class="toast"></div>
+    <div id="bubble" class="bubble">
+      <div class="face"></div>
+      <div class="txt">
+        <div class="who"></div>
+        <div class="line"></div>
+      </div>
+    </div>
+    <div id="powertag" class="powertag"><b></b><span></span><div class="meter"><i></i></div></div>
+    <div id="bonus" class="bonus"></div>
+  </div>
+
+  <!-- cinematic layer: title cards and subtitles -->
+  <div id="cine" class="cine">
+    <div class="cine-card"><div class="cine-lines"></div></div>
+    <div class="cine-sub"><span></span></div>
+    <div class="cine-rival"></div>
+    <button class="cine-skip">Skip ›</button>
+  </div>
+
+  <div id="ui" class="hidden"></div>
+  <button id="fb-tab" class="fb-tab" aria-label="Have feedback?">Have feedback?</button>
+  <div id="loader">
+    <div class="ld-title">LAST BENCH</div>
+    <div class="ld-sub">Varnishing the desk…</div>
+    <div class="ld-bar"><i></i></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
