@@ -1027,7 +1027,9 @@ export class MatchController {
     this.reacts = {};
     document.body.classList.toggle('multi-hud', this.multi);
     byId('hud-multi').classList.toggle('hidden', !this.multi);
-    byId('react-wrap')?.classList.toggle('hidden', !this.canReact());
+    const reactWrap = byId('react-wrap');
+    reactWrap?.classList.toggle('hidden', !this.canReact());
+    reactWrap?.classList.toggle('right', !this.multi && this.local === 1);
     byId('react-menu')?.classList.add('hidden');
     byId('react-pop-left')?.classList.remove('show');
     byId('react-pop-right')?.classList.remove('show');
@@ -1114,6 +1116,7 @@ export class MatchController {
     this.stage.aperture = null;
     this.hidePowerTag();
     byId('react-wrap')?.classList.add('hidden');
+    byId('react-wrap')?.classList.remove('right');
     byId('react-menu')?.classList.add('hidden');
     byId('react-pop-left')?.classList.remove('show');
     byId('react-pop-right')?.classList.remove('show');
