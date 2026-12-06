@@ -199,9 +199,9 @@ export class UI {
     });
 
     this.root.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && e.target.id === 'name-input') this.act('startStory', e.target);
-      else if (e.key === 'Enter' && e.target.id === 'join-code-input') this.act('joinWithCode', e.target);
-      else if (e.key === 'Enter' && e.target.id === 'profile-name') this.act('saveProfile', e.target);
+      if (e.key === 'Enter' && e.target.id === 'name-input') { SoundEngine.unlock(); this.act('startStory', e.target); }
+      else if (e.key === 'Enter' && e.target.id === 'join-code-input') { SoundEngine.unlock(); this.act('joinWithCode', e.target); }
+      else if (e.key === 'Enter' && e.target.id === 'profile-name') { SoundEngine.unlock(); this.act('saveProfile', e.target); }
     });
 
     this.root.addEventListener('input', e => {
@@ -1278,7 +1278,7 @@ export class UI {
     const m = this.match;
     const isList = m?.opts.kind === 'list';
     if (m?.online) {
-      return `<div class="modal"><h2>Menu</h2><p class="hint center">The fight keeps going for your friend.</p><button class="cta" data-act="resume">Back to the fight</button><button class="ghost" data-act="toggleRoom">Room noise: ${SaveStore.data.settings.room !== false ? 'on' : 'off'}</button><button class="ghost danger" data-act="leaveOnline">Leave match</button></div>`;
+      return `<div class="modal"><h2>Menu</h2><p class="hint center">The fight keeps going for your friend.</p><button class="cta" data-act="resume">Back to the fight</button><button class="ghost" data-act="toggleSound">Sound: ${SaveStore.data.settings.sound ? 'on' : 'off'}</button><button class="ghost" data-act="toggleRoom">Room noise: ${SaveStore.data.settings.room !== false ? 'on' : 'off'}</button><button class="ghost danger" data-act="leaveOnline">Leave match</button></div>`;
     }
     return `<div class="modal"><h2>Paused</h2>
       <button class="cta" data-act="resume">Resume</button>

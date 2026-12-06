@@ -102,10 +102,10 @@ async function boot() {
   });
 
   const byId = id => document.getElementById(id);
-  byId('mode-flick').onclick = () => ui.match?.setMode('flick');
-  byId('mode-shove').onclick = () => ui.match?.setMode('shove');
-  byId('view-toggle').onclick = () => ui.match?.toggleView();
-  byId('view-side').onclick = () => ui.match?.rotateTopView();
+  byId('mode-flick').onclick = () => { SoundEngine.unlock(); ui.match?.setMode('flick'); };
+  byId('mode-shove').onclick = () => { SoundEngine.unlock(); ui.match?.setMode('shove'); };
+  byId('view-toggle').onclick = () => { SoundEngine.unlock(); ui.match?.toggleView(); };
+  byId('view-side').onclick = () => { SoundEngine.unlock(); ui.match?.rotateTopView(); };
   byId('btn-react').onclick = e => {
     e.stopPropagation();
     SoundEngine.unlock();
@@ -116,6 +116,7 @@ async function boot() {
     const b = e.target.closest('[data-react]');
     if (!b) return;
     e.stopPropagation();
+    SoundEngine.unlock();
     ui.match?.sendReact(b.dataset.react);
   };
   document.addEventListener('pointerdown', e => {
@@ -123,6 +124,7 @@ async function boot() {
   });
 
   const openPause = () => {
+    SoundEngine.unlock();
     const m = ui.match;
     if (!m || m.over || m.paused) return;
     if (!m.online) m.paused = true;
@@ -135,10 +137,11 @@ async function boot() {
   window.addEventListener('keydown', e => {
     const m = ui.match;
     if (!m) return;
+    SoundEngine.unlock();
     const k = e.key.toLowerCase();
     if (k === 'escape') {
       if (m.aim) m.cancelAim();
-      else if (m.paused) {
+      else if (m.paused || (!ui.root.classList.contains('hidden') && ui.current?.name === 'pause')) {
         m.paused = false;
         ui.hide();
       } else {
@@ -152,6 +155,7 @@ async function boot() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && !(ui.match && ui.match.online)) openPause();
+    else if (!document.hidden && SaveStore.data?.settings?.sound) SoundEngine.unlock();
   });
 
   let prev = performance.now();

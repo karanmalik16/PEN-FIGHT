@@ -4,12 +4,14 @@ let dryGain = null;
 let wetGain = null;
 let noiseBuf = null;
 let ambienceNode = null;
+let ambienceWanted = false;
 let classroomBuf = null;
 let classroomReq = null;
 let muted = false;
 let roomEnabled = true;
 
-const CLIP_URLS = ['/audio/react-self.wav', '/audio/react-edge-1.wav', '/audio/react-edge-2.wav', '/audio/react-ko.wav'];
+const ROOM_GAIN = 0.28;
+const CLIP_URLS = ['/audio/react-self.wav', '/audio/react-edge-1.wav', '/audio/react-edge-2.wav', '/audio/react-ko.wav', '/audio/classroom.wav'];
 const clipBufs = new Map();
 const clipReqs = new Map();
 
@@ -20,10 +22,17 @@ function loadClipBuffer(url) {
     .then(r => (r.ok ? r.arrayBuffer() : null))
     .then(buf => (buf && ctx ? ctx.decodeAudioData(buf) : null))
     .then(decoded => {
-      if (decoded) clipBufs.set(url, decoded);
+      if (decoded) {
+        clipBufs.set(url, decoded);
+      } else {
+        clipReqs.delete(url);
+      }
       return decoded || null;
     })
-    .catch(() => null);
+    .catch(() => {
+      clipReqs.delete(url);
+      return null;
+    });
   clipReqs.set(url, req);
   return req;
 }
@@ -50,6 +59,7 @@ function loadClassroomBuffer() {
   if (classroomReq) return classroomReq;
   classroomReq = loadClipBuffer('/audio/classroom.wav').then(decoded => {
     if (decoded) classroomBuf = decoded;
+    else classroomReq = null;
     return classroomBuf;
   });
   return classroomReq;
@@ -61,6 +71,9 @@ function ensureAudio() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return null;
   ctx = new AudioCtx();
+  ctx.onstatechange = () => {
+    if (ctx && ctx.state === 'running') SoundEngine.syncAmbience();
+  };
   masterGain = ctx.createGain();
   masterGain.gain.value = muted ? 0 : 0.8;
   masterGain.connect(ctx.destination);
@@ -164,22 +177,32 @@ const MATERIAL_SYNTH = {
 export const SoundEngine = {
   unlock() {
     const c = ensureAudio();
-    if (c && c.state === 'suspended') c.resume();
-    if (c) CLIP_URLS.forEach(u => loadClipBuffer(u));
+    if (!c) return;
+    if (c.state !== 'running') {
+      try {
+        const res = c.resume();
+        if (res && typeof res.then === 'function') res.then(() => this.syncAmbience()).catch(() => {});
+      } catch {}
+    } else {
+      this.syncAmbience();
+    }
+    CLIP_URLS.forEach(u => loadClipBuffer(u));
   },
   get muted() {
     return muted;
   },
   setMuted(val) {
-    muted = val;
-    if (masterGain) masterGain.gain.value = val ? 0 : 0.8;
+    muted = !!val;
+    if (masterGain) masterGain.gain.value = muted ? 0 : 0.8;
+    if (!muted) this.syncAmbience();
   },
   get room() {
     return roomEnabled;
   },
   setRoom(val) {
     roomEnabled = !!val;
-    if (!roomEnabled) this.ambience(false);
+    if (!roomEnabled) this.stopAmbience();
+    else this.syncAmbience();
   },
   hit(impulse, catA, catB, massA, massB) {
     if (!ensureAudio() || muted) return;
@@ -377,13 +400,16 @@ export const SoundEngine = {
     pingOsc(t + 0.02, 1650, 0.04, 0.09, 'triangle', 0.4);
   },
   edgeSave() {
+    if (!roomEnabled) return;
     this._edgeAlt = !this._edgeAlt;
     playClip(this._edgeAlt ? '/audio/react-edge-1.wav' : '/audio/react-edge-2.wav', 0.72);
   },
   knockCheer() {
+    if (!roomEnabled) return;
     playClip('/audio/react-ko.wav', 0.78);
   },
   selfFall() {
+    if (!roomEnabled) return;
     playClip('/audio/react-self.wav', 0.78);
   },
   sting(win) {
@@ -401,36 +427,60 @@ export const SoundEngine = {
     pingOsc(t, 1568, 0.12, 0.07, 'sine', 0.8);
     pingOsc(t + 0.07, 2093, 0.35, 0.07, 'sine', 0.8);
   },
+  syncAmbience() {
+    if (!ambienceWanted || !roomEnabled || muted) return;
+    if (!ensureAudio() || ctx.state !== 'running') return;
+    if (!ambienceNode) this.startAmbience();
+  },
+  startAmbience() {
+    if (!ambienceWanted || !roomEnabled || muted || ambienceNode) return;
+    if (!ensureAudio() || ctx.state !== 'running') return;
+    const node = (ambienceNode = { roomSrc: null, roomGain: null });
+    loadClassroomBuffer().then(buf => {
+      if (ambienceNode !== node) return;
+      if (!buf || !ctx || ctx.state !== 'running' || !ambienceWanted || !roomEnabled || muted) {
+        ambienceNode = null;
+        return;
+      }
+      const roomSrc = ctx.createBufferSource();
+      roomSrc.buffer = buf;
+      roomSrc.loop = true;
+      const roomLp = ctx.createBiquadFilter();
+      roomLp.type = 'lowpass';
+      roomLp.frequency.value = 3600;
+      const roomGain = ctx.createGain();
+      const now = ctx.currentTime;
+      roomGain.gain.setValueAtTime(0, now);
+      roomGain.gain.linearRampToValueAtTime(ROOM_GAIN, now + 1.8);
+      roomSrc.connect(roomLp);
+      roomLp.connect(roomGain);
+      roomGain.connect(masterGain);
+      roomSrc.start(0, Math.random() * Math.max(0.1, buf.duration - 1));
+      node.roomSrc = roomSrc;
+      node.roomGain = roomGain;
+    });
+  },
+  stopAmbience() {
+    if (!ambienceNode) return;
+    const prev = ambienceNode;
+    ambienceNode = null;
+    if (prev.roomGain && ctx) {
+      const now = ctx.currentTime;
+      const g = prev.roomGain.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(0, now + 0.5);
+    }
+    setTimeout(() => {
+      try { prev.roomSrc?.stop(); } catch {}
+    }, 600);
+  },
   ambience(on) {
-    if (on && !roomEnabled) return;
-    if (!ensureAudio()) return;
-    if (on && !ambienceNode) {
-      const node = (ambienceNode = { roomSrc: null, roomGain: null });
-      loadClassroomBuffer().then(buf => {
-        if (!buf || ambienceNode !== node || !ctx) return;
-        const roomSrc = ctx.createBufferSource();
-        roomSrc.buffer = buf;
-        roomSrc.loop = true;
-        const roomLp = ctx.createBiquadFilter();
-        roomLp.type = 'lowpass';
-        roomLp.frequency.value = 3600;
-        const roomGain = ctx.createGain();
-        roomGain.gain.value = 0;
-        roomSrc.connect(roomLp);
-        roomLp.connect(roomGain);
-        roomGain.connect(masterGain);
-        roomSrc.start(0, Math.random() * Math.max(0.1, buf.duration - 1));
-        roomGain.gain.linearRampToValueAtTime(0.085, ctx.currentTime + 1.8);
-        node.roomSrc = roomSrc;
-        node.roomGain = roomGain;
-      });
-    } else if (!on && ambienceNode) {
-      const prev = ambienceNode;
-      ambienceNode = null;
-      if (prev.roomGain) prev.roomGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
-      setTimeout(() => {
-        try { prev.roomSrc?.stop(); } catch {}
-      }, 600);
+    ambienceWanted = !!on;
+    if (ambienceWanted) {
+      if (roomEnabled && !muted) this.startAmbience();
+    } else {
+      this.stopAmbience();
     }
   }
 };
