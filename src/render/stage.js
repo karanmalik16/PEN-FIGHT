@@ -641,7 +641,13 @@ export class Stage {
 
     const style = desk.style || 'classic';
     const g = (this.desk = new THREE.Group());
-    const tex = makeDeskTextures(desk, this.quality === 'high' ? 1792 : 1024);
+    const cacheKey = `${id}:${this.quality}`;
+    this._deskTexCache = this._deskTexCache || new Map();
+    let tex = this._deskTexCache.get(cacheKey);
+    if (!tex) {
+      tex = makeDeskTextures(desk, this.quality === 'high' ? 1792 : 1024);
+      this._deskTexCache.set(cacheKey, tex);
+    }
     const coat =
       style === 'library'
         ? { clearcoat: 0.94, clearcoatRoughness: 0.06, normal: 0.35 }

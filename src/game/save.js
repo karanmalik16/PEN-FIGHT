@@ -1,5 +1,6 @@
 import { PENS } from '../data/catalog.js';
 import { applyModSpecs } from '../physics/world.js';
+import { applyAvatar } from '../ui/portraits.js';
 
 const SAVE_KEY = 'lastbench.save.v3';
 
@@ -9,6 +10,7 @@ export const SaveStore = {
     return {
       v: 3,
       name: '',
+      avatar: { skin: 'wheat', hair: 'tousled', look: 'fierce', outfit: 'shirt', glasses: 'none', bg: '#5fe0a8' },
       prologueDone: false,
       rank: 11,
       rep: 0,
@@ -35,6 +37,7 @@ export const SaveStore = {
       this.data = null;
     }
     if (!this.data || this.data.v !== 3) this.data = this.fresh();
+    this.data.avatar = { ...this.fresh().avatar, ...this.data.avatar };
     this.data.recoveryNeed = this.data.recoveryNeed || 0;
     this.data.recoveryWins = this.data.recoveryWins || 0;
     this.data.recoveryDone = !!this.data.recoveryDone;
@@ -43,6 +46,12 @@ export const SaveStore = {
       if (!PENS[id] || this.data.pens[id] <= 0) delete this.data.pens[id];
       else this.data.seen[id] = true;
     }
+    applyAvatar(this.data.avatar, this.data.name || 'You');
+  },
+  setAvatar(patch) {
+    this.data.avatar = { ...this.fresh().avatar, ...this.data.avatar, ...patch };
+    applyAvatar(this.data.avatar, this.data.name || 'You');
+    this.write();
   },
   write() {
     try {

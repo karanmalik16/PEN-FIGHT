@@ -39,9 +39,12 @@ async function boot() {
     const rule = ['extreme', 'lastpen', 'allin'].includes(params.get('r')) ? params.get('r') : 'straight';
     ui.ex = ui.exFresh(rule);
     ui.ex.allowMods = params.get('m') === '1';
+    ui.ex.keeps = params.get('k') === '1' && rule !== 'allin';
     ui.ex.vs = 'online';
     ui.ex.guest = true;
-    ui.ex.picks[0] = ['trimax', 'pilotv5', 'writometer'].slice(0, ui.exNeed()).map(id => ({ id, mods: [] }));
+    const owned = Object.keys(SaveStore.data.pens);
+    const pool = ui.ex.keeps && owned.length ? owned : ['trimax', 'pilotv5', 'writometer'];
+    ui.ex.picks[0] = pool.slice(0, ui.exNeed()).map(id => ({ id, mods: [] }));
     ui.joinCode = joinCode.toUpperCase();
     ui.show('join', ui.joinCode);
   }
@@ -103,6 +106,21 @@ async function boot() {
   byId('mode-shove').onclick = () => ui.match?.setMode('shove');
   byId('view-toggle').onclick = () => ui.match?.toggleView();
   byId('view-side').onclick = () => ui.match?.rotateTopView();
+  byId('btn-react').onclick = e => {
+    e.stopPropagation();
+    SoundEngine.unlock();
+    SoundEngine.ui();
+    byId('react-menu').classList.toggle('hidden');
+  };
+  byId('react-menu').onclick = e => {
+    const b = e.target.closest('[data-react]');
+    if (!b) return;
+    e.stopPropagation();
+    ui.match?.sendReact(b.dataset.react);
+  };
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#react-wrap')) byId('react-menu')?.classList.add('hidden');
+  });
 
   const openPause = () => {
     const m = ui.match;

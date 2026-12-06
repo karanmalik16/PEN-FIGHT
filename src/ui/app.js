@@ -16,7 +16,7 @@ import { SaveStore } from '../game/save.js';
 import { Room } from '../net/room.js';
 import { applyModSpecs, getPenStats } from '../physics/world.js';
 import { playFinale, playPrologue, playRivalIntro } from './cinematics.js';
-import { makeRandomLook, renderPortrait } from './portraits.js';
+import { AVATAR_OPTIONS, CHARACTER_LOOKS, SKINS, avatarToLook, makeRandomLook, renderPortrait } from './portraits.js';
 
 const PLAYER_COLORS = ['#5fe0a8', '#ff7a6b', '#58b8ff', '#ffd166', '#c49bff'];
 const esc = s =>
@@ -175,7 +175,7 @@ export class UI {
       if (!['focus', 'sel', 'pick', 'modPen', 'toggleMod', 'buyMod', 'buy', 'challenge'].includes(btn.dataset.act)) {
         SoundEngine.ui();
       }
-      if (isMobile && !this.fsTried && ['newStory', 'startStory', 'hub', 'exhibition', 'box', 'joinRoom'].includes(btn.dataset.act)) {
+      if (isMobile && !this.fsTried && ['newStory', 'startStory', 'hub', 'friends', 'exhibition', 'box', 'joinRoom'].includes(btn.dataset.act)) {
         this.fsTried = true;
         toggleFullscreen(true);
       }
@@ -201,6 +201,14 @@ export class UI {
     this.root.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.id === 'name-input') this.act('startStory', e.target);
       else if (e.key === 'Enter' && e.target.id === 'join-code-input') this.act('joinWithCode', e.target);
+      else if (e.key === 'Enter' && e.target.id === 'profile-name') this.act('saveProfile', e.target);
+    });
+
+    this.root.addEventListener('input', e => {
+      if (e.target.id === 'profile-name') {
+        SaveStore.data.name = (e.target.value || '').trim().slice(0, 14);
+        CHARACTER_LOOKS.you.name = SaveStore.data.name || 'You';
+      }
     });
   }
 
@@ -273,7 +281,7 @@ export class UI {
     this.root.innerHTML = `<div class="screen screen-${name} ${still ? 'still' : ''}">${this[name](arg)}</div>`;
     this.root.classList.remove('hidden');
 
-    if (!(still && ['modes', 'opponent', 'ready', 'online', 'join'].includes(name))) {
+    if (!(still && ['modes', 'opponent', 'friends', 'profile', 'ready', 'online', 'join'].includes(name))) {
       if (still && name === 'loadout') this.exPenShot();
       else this.scene(name, arg);
     }
@@ -301,11 +309,11 @@ export class UI {
     const stage = this.stage;
     const data = SaveStore.data;
     if (name === 'pause' || name === 'result') return;
-    const deskId = ['modes', 'opponent', 'loadout', 'ready', 'online', 'join'].includes(name) && this.ex?.desk && DESKS[this.ex.desk] ? this.ex.desk : 'classic';
+    const deskId = ['modes', 'opponent', 'friends', 'loadout', 'ready', 'online', 'join'].includes(name) && this.ex?.desk && DESKS[this.ex.desk] ? this.ex.desk : 'classic';
     stage.setDesk(DESKS[deskId], deskId);
     if (name !== 'box' && !stage.boxDismissing) stage.setBox(null);
 
-    if (['modes', 'opponent', 'loadout', 'ready'].includes(name)) {
+    if (['modes', 'opponent', 'friends', 'profile', 'loadout', 'ready'].includes(name)) {
       stage.letterbox = false;
       this.exScene(name);
       return;
@@ -427,19 +435,48 @@ export class UI {
     const items = d.prologueDone
       ? [
           ['hub', d.champion ? 'Continue · #1' : `Continue · ${d.rank > 10 ? 'unranked' : '#' + d.rank}`],
+          ['friends', 'Play with friends'],
           ['exhibition', 'Exhibition'],
           ['box', 'Geometry box']
         ]
       : [
           ['newStory', 'Story'],
+          ['friends', 'Play with friends'],
           ['exhibition', 'Exhibition']
         ];
     return `
       <div class="title-wrap">
         <h1 class="logo">LAST<br>BENCH</h1>
         <nav class="menu">${items.map(([act, lbl], i) => `<button class="item ${i === 0 ? 'primary' : ''}" data-act="${act}"><b>${lbl}</b></button>`).join('')}</nav>
-        <button class="link" data-act="settings">Settings</button>
+        <div class="title-links"><button class="link" data-act="profile">Profile</button><button class="link" data-act="settings">Settings</button></div>
         <div class="title-foot"><span class="credit">Last Bench · <b>Pen Fight</b></span></div>
+      </div>`;
+  }
+
+  profile() {
+    const d = SaveStore.data;
+    const av = d.avatar || {};
+    const skins = AVATAR_OPTIONS.skin.map(s => `<button class="pr-swatch ${(av.skin || 'wheat') === s ? 'on' : ''}" style="--sc:${SKINS[s]}" data-act="profSkin" data-id="${s}" aria-label="${s}"></button>`).join('');
+    const hairs = AVATAR_OPTIONS.hair.map(([id, lbl]) => `<button class="pr-chip ${(av.hair || 'tousled') === id ? 'on' : ''}" data-act="profHair" data-id="${id}">${lbl}</button>`).join('');
+    const looks = Object.entries(AVATAR_OPTIONS.look).map(([id, lk]) => `<button class="pr-chip ${(av.look || 'fierce') === id ? 'on' : ''}" data-act="profLook" data-id="${id}">${lk.label}</button>`).join('');
+    const outfits = AVATAR_OPTIONS.outfit.map(([id, lbl]) => `<button class="pr-chip ${(av.outfit || 'shirt') === id ? 'on' : ''}" data-act="profOutfit" data-id="${id}">${lbl}</button>`).join('');
+    const glasses = AVATAR_OPTIONS.glasses.map(([id, lbl]) => `<button class="pr-chip ${(av.glasses || 'none') === id ? 'on' : ''}" data-act="profGlasses" data-id="${id}">${lbl}</button>`).join('');
+    const bgs = AVATAR_OPTIONS.bg.map(c => `<button class="pr-swatch ${(av.bg || '#5fe0a8') === c ? 'on' : ''}" style="--sc:${c}" data-act="profBg" data-id="${c}" aria-label="${c}"></button>`).join('');
+    return `${this.topbar('Profile', 'How other players see you')}
+      <div class="pr-wrap">
+        <div class="pr-top">
+          <div class="pr-av">${renderPortrait('you')}</div>
+          <label class="ex-field"><span>Your name</span><input id="profile-name" maxlength="14" placeholder="Your name" value="${esc(d.name || '')}" autocomplete="off" /></label>
+        </div>
+        <div class="pr-panel">
+          <div class="pr-row"><span class="label">Skin</span><div class="pr-opts">${skins}</div></div>
+          <div class="pr-row"><span class="label">Hair</span><div class="pr-opts scroll">${hairs}</div></div>
+          <div class="pr-row"><span class="label">Look</span><div class="pr-opts">${looks}</div></div>
+          <div class="pr-row"><span class="label">Outfit</span><div class="pr-opts">${outfits}</div></div>
+          <div class="pr-row"><span class="label">Glasses</span><div class="pr-opts">${glasses}</div></div>
+          <div class="pr-row"><span class="label">Colour</span><div class="pr-opts">${bgs}</div></div>
+        </div>
+        <button class="cta big wide" data-act="saveProfile">Done</button>
       </div>`;
   }
 
@@ -766,6 +803,8 @@ export class UI {
       diff: 'normal',
       count: r === 'allin' ? 4 : 2,
       allowMods: false,
+      keeps: false,
+      fromFriends: false,
       who: 0,
       picks: Array.from({ length: r === 'allin' ? 4 : 2 }, () => []),
       cur: { id: 'trimax', mods: [] },
@@ -778,37 +817,61 @@ export class UI {
   }
   exNeed() { return EX_RULES[this.ex.rule].size; }
   exPlayersCount() { return EX_RULES[this.ex.rule].multi ? this.ex.count || 4 : 2; }
+  exRulesHtml(ex) {
+    return Object.entries(EX_RULES).map(([id, r]) => `
+      <button class="ex-opt ${ex.rule === id ? 'on' : ''}" data-act="exPickRule" data-id="${id}">
+        <span class="ex-dot"></span>
+        <span class="ex-body"><b>${r.name}</b><em>${r.line}</em></span>
+      </button>
+      ${id === 'allin' && ex.rule === 'allin' ? `<div class="ex-count allin-bar">
+        <div class="allin-col"><span class="label">Players</span><div class="seg3">${[3, 4, 5].map(n => `<button class="${(ex.count || 4) === n ? 'on' : ''}" data-act="exCount" data-id="${n}">${n}P</button>`).join('')}</div></div>
+        <div class="allin-col"><span class="label">Pen mods</span><div class="seg2"><button class="${!ex.allowMods ? 'on' : ''}" data-act="exAllowMods" data-id="0">Stock</button><button class="${ex.allowMods ? 'on' : ''}" data-act="exAllowMods" data-id="1">Mods</button></div></div>
+      </div>` : ''}`).join('');
+  }
   modes() {
     this.ex = this.ex || this.exFresh();
-    return `${this.topbar('Match type')}
-      <div class="ex-wrap"><div class="ex-list">${Object.entries(EX_RULES).map(([id, r], idx) => `
-        <button class="ex-rule" data-act="exRule" data-id="${id}">
-          <span class="ex-n">0${idx + 1}</span>
-          <span class="ex-body"><b>${r.name}</b><em>${r.line}</em></span>
-          <span class="ex-go">›</span>
-        </button>`).join('')}</div></div>`;
-  }
-  opponent() {
     const ex = this.ex;
     const rule = EX_RULES[ex.rule];
-    const vsEntries = Object.entries(EX_VS);
-    const countBar = rule.multi
-      ? `<div class="ex-count">
-          <span class="label">Players in fight</span>
-          <div class="seg3">${[3, 4, 5].map(n => `<button class="${(ex.count || 4) === n ? 'on' : ''}" data-act="exCount" data-id="${n}">${n} players</button>`).join('')}</div>
-          <span class="label">Pen mods</span>
-          <div class="seg2"><button class="${!ex.allowMods ? 'on' : ''}" data-act="exAllowMods" data-id="0">Stock pens</button><button class="${ex.allowMods ? 'on' : ''}" data-act="exAllowMods" data-id="1">Mods on</button></div>
-        </div>`
-      : '';
-    return `${this.topbar(rule.name, rule.tag)}
-      <div class="ex-wrap"><div class="ex-list">${countBar}${vsEntries.map(([id, v]) => `
-        <button class="ex-opt ${ex.vs === id ? 'on' : ''}" data-act="exVs" data-id="${id}">
-          <span class="ex-dot"></span><span class="ex-body"><b>${rule.multi && id === 'local' ? 'Friends, same screen' : rule.multi && id === 'online' ? 'Friends, online' : v.name}</b><em>${rule.multi && id === 'local' ? 'Pass and play with up to 5 players.' : rule.multi && id === 'online' ? 'Share a room link for 3–5 players.' : v.line}</em></span>
-        </button>
-        ${id === 'cpu' && ex.vs === 'cpu' ? `<div class="ex-diff">
-          <div class="seg4">${Object.entries(EX_DIFF).map(([did, d]) => `<button class="${ex.diff === did ? 'on' : ''}" data-act="exDiff" data-id="${did}">${d.name}</button>`).join('')}</div>
-          <p>${EX_DIFF[ex.diff].line}</p></div>` : ''}`).join('')}
-      </div><button class="cta big wide ex-next" data-act="exToPens">Pick ${rule.size > 1 ? 'pens' : 'a pen'}</button></div>`;
+    ex.vs = 'cpu';
+    ex.keeps = false;
+    return `${this.topbar('Exhibition', 'You vs the computer · every pen unlocked')}
+      <div class="ex-wrap">
+        <div class="ex-list">
+          <span class="label">Rules</span>
+          ${this.exRulesHtml(ex)}
+          <span class="label" style="margin-top:4px">Computer</span>
+          <div class="ex-cpu-seg">${Object.entries(EX_DIFF).map(([did, d]) => `<button class="${ex.diff === did ? 'on' : ''}" data-act="exDiff" data-id="${did}">${d.name}</button>`).join('')}</div>
+          <p class="ex-cpu-line">${EX_DIFF[ex.diff].line}</p>
+        </div>
+        <button class="cta big wide ex-next" data-act="exToPens">Pick ${rule.size > 1 ? 'pens' : 'a pen'}</button>
+      </div>`;
+  }
+  friends() {
+    const ex = this.ex;
+    const rule = EX_RULES[ex.rule];
+    if (!['local', 'online'].includes(ex.vs)) ex.vs = 'local';
+    if (ex.vs !== 'online' || rule.multi) ex.keeps = false;
+    return `${this.topbar('Play with friends')}
+      <div class="ex-wrap">
+        <div class="ex-list">
+          <span class="label">Where</span>
+          <div class="fw-where">
+            <button class="ex-opt ${ex.vs === 'local' ? 'on' : ''}" data-act="exVs" data-id="local">
+              <span class="ex-body"><b>Same device</b><em>Pass it between flicks</em></span>
+            </button>
+            <button class="ex-opt ${ex.vs === 'online' ? 'on' : ''}" data-act="exVs" data-id="online">
+              <span class="ex-body"><b>Online</b><em>Send them a link</em></span>
+            </button>
+          </div>
+          ${ex.vs === 'online' && !rule.multi ? `<button class="ex-opt ex-keeps ${ex.keeps ? 'on' : ''}" data-act="exKeeps">
+            <span class="ex-check">${ex.keeps ? '✓' : ''}</span>
+            <span class="ex-body"><b>Play for keeps</b><em>Winner takes the loser's pen. Your own pens only.</em></span>
+          </button>` : ''}
+          <span class="label" style="margin-top:4px">Rules</span>
+          ${this.exRulesHtml(ex)}
+        </div>
+        <button class="cta big wide ex-next" data-act="exToPens">Pick ${rule.size > 1 ? 'pens' : 'a pen'}</button>
+      </div>`;
   }
   loadout() {
     const ex = this.ex;
@@ -818,7 +881,10 @@ export class UI {
     const picked = ex.picks[ex.who];
     const idx = picked.length;
     const usedIds = picked.map(p => p.id);
-    if (usedIds.includes(ex.cur.id)) ex.cur = { id: sortedPenIds().find(id => !usedIds.includes(id)), mods: [] };
+    const poolIds = ex.keeps ? sortedPenIds().filter(id => SaveStore.data.pens[id] > 0) : sortedPenIds();
+    if (!poolIds.includes(ex.cur.id) || usedIds.includes(ex.cur.id)) {
+      ex.cur = { id: poolIds.find(id => !usedIds.includes(id)) || poolIds[0] || 'reynolds045', mods: [] };
+    }
     const cur = ex.cur;
     const def = PENS[cur.id];
     const whoName = ex.vs === 'local' ? `Player ${ex.who + 1}` : 'You';
@@ -834,12 +900,12 @@ export class UI {
       ? `<div class="ex-mods">${Object.entries(MODS).map(([mid, m]) => `<button class="${cur.mods.includes(mid) ? 'on' : ''}" data-act="exMod" data-id="${mid}">${MOD_SHORT[mid] || esc(m.name)}</button>`).join('')}</div>`
       : '';
 
-    return `${this.topbar(title, ex.vs === 'local' ? `${whoName} picks` : rule.name)}
+    return `${this.topbar(title, ex.vs === 'local' ? `${whoName} picks` : ex.keeps ? `${rule.name} · For keeps` : rule.name)}
       <div class="ex-load">
         ${slots}
         <div class="ex-pen"><b>${esc(def.name)}</b><span>${stat.mass.toFixed(1)} g · ${stat.len.toFixed(1)} cm · grip μ ${stat.grip.toFixed(2)}${modsOn && cur.mods.length ? ` · ${cur.mods.length} mod${cur.mods.length > 1 ? 's' : ''}` : ''}</span></div>
         ${mods}
-        <div class="picker strip-pick ex-strip">${sortedPenIds().map(id => `<button class="pick ${id === cur.id ? 'on' : ''} ${usedIds.includes(id) ? 'used' : ''}" data-act="exPen" data-id="${id}" ${usedIds.includes(id) ? 'disabled' : ''}>${this.img(id)}<span>${esc(PENS[id].short)}</span></button>`).join('')}</div>
+        <div class="picker strip-pick ex-strip">${poolIds.map(id => `<button class="pick ${id === cur.id ? 'on' : ''} ${usedIds.includes(id) ? 'used' : ''}" data-act="exPen" data-id="${id}" ${usedIds.includes(id) ? 'disabled' : ''}>${this.img(id)}<span>${esc(PENS[id].short)}</span></button>`).join('')}</div>
         <button class="cta big wide" data-act="exLock">${idx + 1 < size ? 'Lock in · next pen' : 'Lock in'}</button>
       </div>`;
   }
@@ -882,7 +948,7 @@ export class UI {
       this.exPenShot();
     } else if (name === 'ready') {
       this.trio([ex.picks[0][0].id, ...(ex.picks[1][0] ? [ex.picks[1][0].id] : []), ...(ex.picks[0][1] ? [ex.picks[0][1].id] : [])].slice(0, 3));
-    } else if (name === 'modes' || name === 'opponent') {
+    } else if (name === 'modes' || name === 'opponent' || name === 'friends' || name === 'profile') {
       this.stage.aperture = 4e-5;
       this.trio(name === 'modes' ? ['montblanc', 'trimax', 'pilotv5'] : ['trimax', 'writometer', 'gripper']);
     }
@@ -906,7 +972,7 @@ export class UI {
     const ex = this.ex;
     const id = btn.dataset.id;
     switch (act) {
-      case 'exhibition': this.ex = this.exFresh(this.ex?.rule); this.show('modes'); return true;
+      case 'exhibition': this.ex = this.exFresh(this.ex?.rule); this.ex.vs = 'cpu'; this.ex.fromFriends = false; this.show('modes'); return true;
       case 'exRule': {
         ex.rule = id;
         const cnt = EX_RULES[id].multi ? (ex.count >= 3 && ex.count <= 5 ? ex.count : 4) : 2;
@@ -918,11 +984,29 @@ export class UI {
         this.show('opponent');
         return true;
       }
+      case 'exPickRule': {
+        ex.rule = id;
+        const cnt = EX_RULES[id].multi ? (ex.count >= 3 && ex.count <= 5 ? ex.count : 4) : 2;
+        ex.count = cnt;
+        ex.allowMods = EX_RULES[id].multi ? !!ex.allowMods : false;
+        if (EX_RULES[id].multi) ex.keeps = false;
+        const deskId = EX_RULES[id].multi && cnt >= 4 ? 'allin' : 'classic';
+        ex.desk = deskId;
+        ex.picks = Array.from({ length: cnt }, () => []);
+        ex.who = 0;
+        this.render();
+        clearTimeout(this._deskT);
+        this._deskT = setTimeout(() => { if (this.ex?.desk === deskId) this.stage.setDesk(DESKS[deskId], deskId); }, 40);
+        return true;
+      }
+      case 'exKeeps': ex.keeps = !ex.keeps; this.render(); return true;
       case 'exCount': {
         ex.count = Math.max(3, Math.min(5, +id || 4));
-        ex.desk = ex.count >= 4 ? 'allin' : 'classic';
-        this.stage.setDesk(DESKS[ex.desk], ex.desk);
+        const deskId = ex.count >= 4 ? 'allin' : 'classic';
+        ex.desk = deskId;
         this.render();
+        clearTimeout(this._deskT);
+        this._deskT = setTimeout(() => { if (this.ex?.desk === deskId) this.stage.setDesk(DESKS[deskId], deskId); }, 40);
         return true;
       }
       case 'exAllowMods': {
@@ -931,9 +1015,17 @@ export class UI {
         this.render();
         return true;
       }
-      case 'exVs': ex.vs = id; this.render(); return true;
+      case 'exVs':
+        ex.vs = id;
+        if (id !== 'online') ex.keeps = false;
+        this.render();
+        return true;
       case 'exDiff': ex.diff = id; this.render(); return true;
       case 'exToPens': {
+        if (ex.keeps && this.exNeed() > Object.keys(SaveStore.data.pens).length) {
+          this.toast(`Need ${this.exNeed()} pens in your box for Play for keeps`);
+          return true;
+        }
         const cnt = this.exPlayersCount();
         ex.picks = Array.from({ length: cnt }, () => []);
         ex.who = 0;
@@ -951,9 +1043,10 @@ export class UI {
       case 'exLock': this.exLock(); return true;
       case 'exDesk': {
         const ids = Object.keys(DESKS);
-        ex.desk = ids[(ids.indexOf(ex.desk) + 1) % ids.length];
-        this.stage.setDesk(DESKS[ex.desk], ex.desk);
+        const deskId = ids[(ids.indexOf(ex.desk) + 1) % ids.length];
+        ex.desk = deskId;
         this.render();
+        requestAnimationFrame(() => { if (this.ex?.desk === deskId) this.stage.setDesk(DESKS[deskId], deskId); });
         return true;
       }
       case 'exFight': this.startExhibition(); return true;
@@ -961,7 +1054,7 @@ export class UI {
       case 'exRepick':
         ex.picks = Array.from({ length: this.exPlayersCount() }, () => []);
         ex.who = 0;
-        this.stack = [{ name: 'title' }, { name: 'modes' }, { name: 'opponent' }];
+        this.stack = ex.fromFriends ? [{ name: 'title' }, { name: 'friends' }] : [{ name: 'title' }, { name: 'modes' }];
         this.current = { name: 'loadout' };
         this.render();
         return true;
@@ -982,7 +1075,7 @@ export class UI {
       this.render();
     } else if (ex.vs === 'online') {
       this.current = { name: ex.guest ? 'join' : 'online', arg: ex.guest ? this.joinCode : undefined };
-      this.stack = ex.guest ? [{ name: 'title' }] : [{ name: 'title' }, { name: 'modes' }, { name: 'opponent' }];
+      this.stack = ex.guest ? [{ name: 'title' }] : ex.fromFriends ? [{ name: 'title' }, { name: 'friends' }] : [{ name: 'title' }, { name: 'modes' }];
       this.render();
     } else if (ex.vs === 'local' && ex.who + 1 < this.exPlayersCount()) {
       ex.who += 1;
@@ -1096,7 +1189,9 @@ export class UI {
     const rule = EX_RULES[ex.rule];
     const room = this.net?.role === 'host' ? this.net : null;
     const st = this.netStatus || '';
-    const sub = rule.multi ? `${rule.name} · ${this.exPlayersCount()}p${this.exModsOn() ? ' · Mods' : ''}` : rule.name;
+    const sub = rule.multi
+      ? `${rule.name} · ${this.exPlayersCount()}p${this.exModsOn() ? ' · Mods' : ''}`
+      : `${rule.name}${ex.keeps ? ' · For keeps' : ''}`;
     const canStartEarly = !!(room?.code && rule.multi && (this.onlineReadyCount || 1) >= 3 && (this.onlineReadyCount || 1) < this.exPlayersCount());
     return `${this.topbar('Play online', sub)}
       <div class="ex-online">
@@ -1125,13 +1220,15 @@ export class UI {
     const ex = this.ex;
     const st = this.netStatus || '';
     const modTag = this.exModsOn() ? ' · Mods on' : '';
-    return `${this.topbar("You're invited", `${EX_RULES[ex.rule].name}${modTag} · room ${esc(code || '')}`)}
+    const keepTag = ex.keeps ? ' · For keeps' : '';
+    const lacksPens = ex.keeps && Object.keys(SaveStore.data.pens).length < EX_RULES[ex.rule].size;
+    return `${this.topbar("You're invited", `${EX_RULES[ex.rule].name}${modTag}${keepTag} · room ${esc(code || '')}`)}
       <div class="ex-online">
-        <p class="ex-rule-line">${esc(EX_RULES[ex.rule].line)}</p>
+        <p class="ex-rule-line">${esc(ex.keeps ? "Winner takes the loser's pen. Your own pens only." : EX_RULES[ex.rule].line)}</p>
         <label class="ex-field"><span>Your name</span><input id="online-name" maxlength="14" placeholder="Your name" value="${esc(SaveStore.data.name || '')}" autocomplete="off" /></label>
         <div class="ex-field"><span>Your ${EX_RULES[ex.rule].size > 1 ? 'pens' : 'pen'}</span>${this.exLineupRow()}</div>
-        ${st ? `<p class="${this.netBusy ? 'wait' : 'err'}">${this.netBusy ? '<i></i>' : ''}${esc(st)}</p>` : ''}
-        <button class="cta big wide" data-act="joinRoom" ${this.netBusy || !ex.picks[0].length ? 'disabled' : ''}>Join the fight</button>
+        ${lacksPens ? `<p class="err">Need ${EX_RULES[ex.rule].size} pens in your box for Play for keeps.</p>` : st ? `<p class="${this.netBusy ? 'wait' : 'err'}">${this.netBusy ? '<i></i>' : ''}${esc(st)}</p>` : ''}
+        <button class="cta big wide" data-act="joinRoom" ${this.netBusy || !ex.picks[0].length || lacksPens ? 'disabled' : ''}>Join the fight</button>
       </div>`;
   }
 
@@ -1144,18 +1241,24 @@ export class UI {
     if (arg.mode === 'ex') return this.exResult(arg);
     if (arg.mode === 'online') {
       const waitBtn = this.rematchMine ? 'Waiting for others…' : this.rematchTheirs ? 'Rematch requested!' : 'Rematch';
+      const cantRematch = !!(arg.keeps && arg.penLost && !SaveStore.data.pens[arg.penLost]);
       if (arg.confiscated) {
         return `<div class="result lose"><div class="report"><div class="rp-head"><span>${EX_RULES[arg.rule].name} · Time up</span><span>0 winners</span></div>
           <h1>Busted!</h1>
           <p class="remark">Ma’am walked in and confiscated every pen on the desk!</p></div>
           <div class="row-btns"><button class="cta" data-act="rematchOnline" ${this.rematchMine ? 'disabled' : ''}>${waitBtn}</button><button class="ghost" data-act="leaveOnline">Leave</button></div></div>`;
       }
-      const headLeft = arg.rule && arg.rule !== 'straight' ? EX_RULES[arg.rule].name : 'Online';
+      const headLeft = arg.keeps ? `${EX_RULES[arg.rule].name} · For keeps` : arg.rule && arg.rule !== 'straight' ? EX_RULES[arg.rule].name : 'Online';
       const headRight = arg.multi ? `${arg.names.length} players · Last standing` : `${esc(arg.names[0])} ${arg.wins[0]}–${arg.wins[1]} ${esc(arg.names[1])}`;
       const title = arg.youWon ? 'Won' : arg.multi ? `${esc(arg.names[arg.winner])} wins` : 'Lost';
+      const keepRemark = arg.penTaken
+        ? `Took their ${esc(PENS[arg.penTaken].short)} for keeps!`
+        : arg.penLost
+          ? `Lost your ${esc(PENS[arg.penLost].short)}.${arg.gift ? ' Pencil box empty — Mummy bought you a new 045.' : ''}`
+          : '';
       return `<div class="result ${arg.youWon ? 'win' : 'lose'}"><div class="report"><div class="rp-head"><span>${headLeft}</span><span>${headRight}</span></div><h1 ${arg.youWon || !arg.multi ? '' : `style="color:${PLAYER_COLORS[arg.winner]}"`}>${title}</h1>
-        <p class="remark">${arg.youWon ? 'Screenshot it before they ask for a rematch.' : arg.multi ? `${esc(arg.names[arg.winner])} took the bench.` : 'Rematch. Right now.'}</p></div>
-        <div class="row-btns"><button class="cta" data-act="rematchOnline" ${this.rematchMine ? 'disabled' : ''}>${waitBtn}</button><button class="ghost" data-act="leaveOnline">Leave</button></div></div>`;
+        <p class="remark">${keepRemark || (arg.youWon ? 'Screenshot it before they ask for a rematch.' : arg.multi ? `${esc(arg.names[arg.winner])} took the bench.` : 'Rematch. Right now.')}</p></div>
+        <div class="row-btns">${cantRematch ? '' : `<button class="cta" data-act="rematchOnline" ${this.rematchMine ? 'disabled' : ''}>${waitBtn}</button>`}<button class="${cantRematch ? 'cta' : 'ghost'}" data-act="leaveOnline">Leave</button></div></div>`;
     }
     const won = arg.youWon;
     const rows = [...arg.lines, ...(arg.bonuses || []).map(b => [b.label, `+${b.rep} rep`])];
@@ -1198,6 +1301,10 @@ export class UI {
     switch (action) {
       case 'back': this.back(); break;
       case 'home': this.home(); break;
+      case 'friends':
+        this.ex = { ...this.exFresh(this.ex?.rule), vs: 'local', fromFriends: true };
+        this.show('friends');
+        break;
       case 'hub': this.focus = null; this.goHub(); break;
       case 'pickStarter':
         d.pens = { [id]: 1 };
@@ -1214,9 +1321,17 @@ export class UI {
       case 'howto':
       case 'mods':
       case 'register':
+      case 'profile':
       case 'settings':
         this.show(action);
         break;
+      case 'profSkin': this.rememberName('#profile-name'); SaveStore.setAvatar({ skin: id }); this.render(); break;
+      case 'profHair': this.rememberName('#profile-name'); SaveStore.setAvatar({ hair: id }); this.render(); break;
+      case 'profLook': this.rememberName('#profile-name'); SaveStore.setAvatar({ look: id }); this.render(); break;
+      case 'profOutfit': this.rememberName('#profile-name'); SaveStore.setAvatar({ outfit: id }); this.render(); break;
+      case 'profGlasses': this.rememberName('#profile-name'); SaveStore.setAvatar({ glasses: id }); this.render(); break;
+      case 'profBg': this.rememberName('#profile-name'); SaveStore.setAvatar({ bg: id }); this.render(); break;
+      case 'saveProfile': this.rememberName('#profile-name'); SaveStore.write(); this.back(); break;
       case 'box': this.boxSel = null; this.show('box'); break;
       case 'feedback':
         if (!this.root.querySelector('.fb-sheet')) this.showFeedback(null, true);
@@ -1259,10 +1374,11 @@ export class UI {
       case 'startStory': {
         const name = (this.root.querySelector('#name-input').value || '').trim().slice(0, 14) || 'You';
         const settings = d.settings;
+        const avatar = d.avatar;
         SaveStore.data = SaveStore.fresh();
         SaveStore.data.name = name;
         SaveStore.data.settings = settings;
-        SaveStore.write();
+        SaveStore.setAvatar(avatar || {});
         this.hide();
         playPrologue({
           stage: this.stage,
@@ -1397,10 +1513,11 @@ export class UI {
     el.classList.add('show');
   }
 
-  rememberName() {
-    const inp = this.root.querySelector('#online-name');
+  rememberName(sel = '#online-name') {
+    const inp = this.root.querySelector(sel);
     if (inp) {
       SaveStore.data.name = (inp.value || '').trim().slice(0, 14);
+      CHARACTER_LOOKS.you.name = SaveStore.data.name || 'You';
       SaveStore.write();
     }
   }
@@ -1414,7 +1531,7 @@ export class UI {
         if (room.maxPeers <= 1) {
           this.hostStart([msg], [conn]);
         } else {
-          this.onlineGuests.set(conn, { conn, name: msg.name || 'Friend', pens: msg.pens });
+          this.onlineGuests.set(conn, { conn, name: msg.name || 'Friend', pens: msg.pens, avatar: msg.avatar || null });
           const ready = [...this.onlineGuests.values()].filter(g => g.pens);
           const total = this.exPlayersCount();
           const hostName = SaveStore.data.name || 'Host';
@@ -1422,7 +1539,7 @@ export class UI {
           const names = [hostName, ...ready.map(g => g.name)];
           for (const g of ready) room.sendTo(g.conn, { t: 'lobby', need: total, names });
           if (ready.length >= room.maxPeers) {
-            this.hostStart(ready.map(r => ({ name: r.name, pens: r.pens })), ready.map(r => r.conn));
+            this.hostStart(ready.map(r => ({ name: r.name, pens: r.pens, avatar: r.avatar })), ready.map(r => r.conn));
           } else {
             this.netStatus = `${names.length}/${total} players ready (${names.join(', ')})`;
             this.render();
@@ -1487,6 +1604,7 @@ export class UI {
     });
     room.rule = this.ex.rule;
     room.mods = this.exModsOn();
+    room.keeps = !!this.ex.keeps && !EX_RULES[this.ex.rule].multi;
     room.host(needPeers);
     this.render();
   }
@@ -1495,7 +1613,7 @@ export class UI {
     if (this.net?.role !== 'host' || this.match) return;
     const ready = [...(this.onlineGuests?.values() || [])].filter(g => g.pens);
     if (ready.length < 2) return;
-    this.hostStart(ready.map(r => ({ name: r.name, pens: r.pens })), ready.map(r => r.conn));
+    this.hostStart(ready.map(r => ({ name: r.name, pens: r.pens, avatar: r.avatar })), ready.map(r => r.conn));
   }
 
   copyLink() {
@@ -1558,7 +1676,7 @@ export class UI {
     this.netStatus = 'Connecting to your friend…';
     room.on('connected', () => {
       this.netStatus = 'Connected. Waiting for the desk…';
-      room.send({ t: 'hello', name: SaveStore.data.name || 'Friend', pens: this.ex.picks[0] });
+      room.send({ t: 'hello', name: SaveStore.data.name || 'Friend', pens: this.ex.picks[0], avatar: SaveStore.data.avatar });
       this.render();
     });
     room.join(this.joinCode);
@@ -1570,7 +1688,10 @@ export class UI {
     this.onlineGuestOrder = guestConns;
     if (this.net) this.net.locked = true;
     const ex = this.ex;
-    const players = [{ name: SaveStore.data.name || 'Host', pens: ex.picks[0] }, ...guests.map(g => ({ name: g.name, pens: g.pens }))];
+    const players = [
+      { name: SaveStore.data.name || 'Host', pens: ex.picks[0], avatar: SaveStore.data.avatar },
+      ...guests.map(g => ({ name: g.name, pens: g.pens, ...(g.avatar ? { avatar: g.avatar } : {}) }))
+    ];
     const msg = {
       t: 'start',
       seed: (Math.random() * 2 ** 31) | 0,
@@ -1578,6 +1699,7 @@ export class UI {
       starter: Math.floor(Math.random() * players.length),
       rule: ex.rule,
       mods: this.exModsOn(),
+      keeps: !!ex.keeps && !EX_RULES[ex.rule].multi,
       players
     };
     this.lastStart = msg;
@@ -1616,6 +1738,7 @@ export class UI {
     const names = msg.players.map(p => p.name);
     const rule = EX_RULES[msg.rule] ? msg.rule : 'straight';
     const rSpec = EX_RULES[rule];
+    const keeps = !!msg.keeps && !rSpec.multi;
     const size = rSpec.size;
     const lineups = msg.players.map(p => padLineup(p.pens, size).map(pk => ({ id: pk.id, def: exDef(pk, rule, msg.mods) })));
 
@@ -1637,18 +1760,36 @@ export class UI {
         penId: lineups[idx][0].id,
         def: lineups[idx][0].def,
         initials: p.name.slice(0, 2).toUpperCase(),
-        color: PLAYER_COLORS[idx],
-        face: idx === localIdx ? 'you' : makeRandomLook(p.name, PLAYER_COLORS[idx])
+        color: (!rSpec.multi && p.avatar?.bg) || PLAYER_COLORS[idx],
+        face: idx === localIdx ? 'you' : p.avatar ? avatarToLook(p.avatar, p.name) : makeRandomLook(p.name, PLAYER_COLORS[idx])
       })),
       onEnd: res => setTimeout(() => {
         this.lastWinner = res.winner;
         const winPen = res.winner >= 0 ? (this.match ? this.match.players[res.winner]?.penId : lineups[res.winner][0].id) : null;
+        let penTaken = null;
+        let penLost = null;
+        let gift = false;
+        if (keeps && res.winner >= 0) {
+          const myPen = lineups[localIdx][0].id;
+          const oppPen = lineups[1 - localIdx][0].id;
+          if (res.winner === localIdx) {
+            SaveStore.addPen(oppPen, 1);
+            penTaken = oppPen;
+          } else {
+            SaveStore.addPen(myPen, -1);
+            penLost = myPen;
+            if (SaveStore.total() === 0) {
+              SaveStore.addPen('reynolds045', 1);
+              gift = true;
+            }
+          }
+        }
         this.endMatch();
         SoundEngine.sting(!res.confiscated && res.winner === localIdx);
         this.stack = [{ name: 'title' }];
         this.current = {
           name: 'result',
-          arg: { mode: 'online', youWon: !res.confiscated && res.winner === localIdx, winner: res.winner, confiscated: !!res.confiscated, wins: res.wins, names, rule, multi: !!rSpec.multi }
+          arg: { mode: 'online', youWon: !res.confiscated && res.winner === localIdx, winner: res.winner, confiscated: !!res.confiscated, wins: res.wins, names, rule, multi: !!rSpec.multi, keeps, penTaken, penLost, gift }
         };
         this.render();
         if (winPen) this.resultShot(winPen);

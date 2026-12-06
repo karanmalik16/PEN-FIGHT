@@ -4,6 +4,23 @@ import { DESKS, MODS, PENS } from '../data/catalog.js';
 const ROOM_PREFIX = 'lastbench-v1-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const RULES = ['straight', 'extreme', 'lastpen', 'allin'];
+const AV_SKINS = ['light', 'wheat', 'medium', 'brown', 'deep'];
+const AV_HAIRS = ['tousled', 'spiky', 'sidePart', 'messy', 'quiff', 'crop', 'fringe', 'ponytail', 'plaits', 'bobBand', 'helmet'];
+const AV_LOOKS = ['grin', 'smirk', 'fierce', 'calm', 'cheeky'];
+const AV_OUTFITS = ['shirt', 'sweater', 'pinafore', 'sports', 'blazer'];
+const AV_GLASSES = ['none', 'roundGlasses', 'squareGlasses', 'shades'];
+
+function sanitizeAvatar(av) {
+  if (!av || typeof av !== 'object') return null;
+  return {
+    skin: AV_SKINS.includes(av.skin) ? av.skin : 'wheat',
+    hair: AV_HAIRS.includes(av.hair) ? av.hair : 'tousled',
+    look: AV_LOOKS.includes(av.look) ? av.look : 'fierce',
+    outfit: AV_OUTFITS.includes(av.outfit) ? av.outfit : 'shirt',
+    glasses: AV_GLASSES.includes(av.glasses) ? av.glasses : 'none',
+    bg: typeof av.bg === 'string' && /^#[0-9a-f]{6}$/i.test(av.bg) ? av.bg : '#5fe0a8'
+  };
+}
 
 const cleanNum = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
 const cleanStr = (v, maxLen) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, maxLen) : '');
@@ -30,6 +47,7 @@ export class Room {
     this.code = null;
     this.rule = 'straight';
     this.mods = false;
+    this.keeps = false;
     this.onMatchMsg = null;
   }
 
@@ -130,7 +148,7 @@ export class Room {
       if (this.via !== 'p2p') return;
       const msg = this.clean(raw);
       if (!msg) return;
-      if (this.role === 'host' && this.maxPeers > 1 && ['aim', 'shot', 'state', 'rematch'].includes(msg.t)) {
+      if (this.role === 'host' && this.maxPeers > 1 && ['aim', 'shot', 'state', 'rematch', 'react'].includes(msg.t)) {
         for (const other of this.conns) {
           if (other !== conn && other.open) other.send(msg);
         }
@@ -161,6 +179,7 @@ export class Room {
     const q = [];
     if (this.rule && this.rule !== 'straight') q.push(`r=${this.rule}`);
     if (this.mods) q.push('m=1');
+    if (this.keeps) q.push('k=1');
     return `${location.origin}${location.pathname}?join=${this.code}${q.length ? `&${q.join('&')}` : ''}`;
   }
 
@@ -180,15 +199,20 @@ export class Room {
     switch (msg.t) {
       case 'hello': {
         const pens = sanitizePens(msg.pens || (msg.pen && [{ id: msg.pen }]));
-        return pens ? { t: 'hello', name: cleanStr(msg.name, 14) || 'Friend', pens } : null;
+        const avatar = sanitizeAvatar(msg.avatar);
+        return pens ? { t: 'hello', name: cleanStr(msg.name, 14) || 'Friend', pens, ...(avatar ? { avatar } : {}) } : null;
       }
       case 'start': {
         if (!Array.isArray(msg.players) || msg.players.length < 2 || msg.players.length > 5) return null;
         const rule = RULES.includes(msg.rule) ? msg.rule : 'straight';
-        const players = msg.players.map(p => ({
-          name: cleanStr(p?.name, 14) || 'Player',
-          pens: sanitizePens(p?.pens || (p?.pen && [{ id: p.pen }])) || [{ id: 'reynolds045', mods: [] }]
-        }));
+        const players = msg.players.map(p => {
+          const avatar = sanitizeAvatar(p?.avatar);
+          return {
+            name: cleanStr(p?.name, 14) || 'Player',
+            pens: sanitizePens(p?.pens || (p?.pen && [{ id: p.pen }])) || [{ id: 'reynolds045', mods: [] }],
+            ...(avatar ? { avatar } : {})
+          };
+        });
         const you = cleanNum(msg.you, 0, players.length - 1);
         return {
           t: 'start',
@@ -197,6 +221,7 @@ export class Room {
           starter: cleanNum(msg.starter, 0, players.length - 1) ?? 0,
           rule,
           mods: !!msg.mods,
+          keeps: !!msg.keeps,
           ...(you !== null ? { you } : {}),
           players
         };
@@ -238,6 +263,10 @@ export class Room {
       }
       case 'rematch':
         return { t: 'rematch', ...(msg.from != null ? { from: cleanNum(msg.from, 0, 4) ?? 0 } : {}) };
+      case 'react':
+        return typeof msg.val === 'string' && msg.val.trim()
+          ? { t: 'react', from: cleanNum(msg.from, 0, 4) ?? 0, val: cleanStr(msg.val, 24) }
+          : null;
       case 'bye':
         return { t: 'bye' };
       default:

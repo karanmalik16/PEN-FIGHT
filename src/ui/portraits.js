@@ -1,5 +1,5 @@
 const INK = '#16110e';
-const SKINS = {
+export const SKINS = {
   light: '#eabf96',
   wheat: '#d9a275',
   medium: '#c48a5e',
@@ -11,6 +11,70 @@ const HAIRS = {
   brown: '#3a2518',
   dark: '#120d0b'
 };
+
+export const AVATAR_OPTIONS = {
+  skin: Object.keys(SKINS),
+  hair: [
+    ['tousled', 'Tousled'],
+    ['spiky', 'Spiky'],
+    ['sidePart', 'Side part'],
+    ['messy', 'Messy'],
+    ['quiff', 'Quiff'],
+    ['crop', 'Crop'],
+    ['fringe', 'Fringe'],
+    ['ponytail', 'Ponytail'],
+    ['plaits', 'Plaits'],
+    ['bobBand', 'Bob band'],
+    ['helmet', 'Helmet']
+  ],
+  look: {
+    grin: { label: 'Grin', eyes: 'round', brows: 'raised', mouth: 'bigGrin' },
+    smirk: { label: 'Smirk', eyes: 'lazy', brows: 'cocky', mouth: 'smirk' },
+    fierce: { label: 'Fierce', eyes: 'determined', brows: 'set', mouth: 'grit' },
+    calm: { label: 'Calm', eyes: 'round', brows: 'flat', mouth: 'flat' },
+    cheeky: { label: 'Cheeky', eyes: 'round', brows: 'raised', mouth: 'gapGrin' }
+  },
+  outfit: [
+    ['shirt', 'Shirt'],
+    ['sweater', 'Sweater'],
+    ['pinafore', 'Pinafore'],
+    ['sports', 'Sports'],
+    ['blazer', 'Blazer']
+  ],
+  glasses: [
+    ['none', 'None'],
+    ['roundGlasses', 'Round'],
+    ['squareGlasses', 'Square'],
+    ['shades', 'Shades']
+  ],
+  bg: ['#5fe0a8', '#4fb6ff', '#ff6fae', '#ffb347', '#a28bff', '#ff5a5a', '#f5c542', '#58d6c9']
+};
+
+export function avatarToLook(av = {}, name = 'You') {
+  const lk = AVATAR_OPTIONS.look[av.look] || AVATAR_OPTIONS.look.fierce;
+  const glasses = av.glasses && av.glasses !== 'none' ? [av.glasses] : [];
+  const bg = AVATAR_OPTIONS.bg.includes(av.bg) ? av.bg : '#5fe0a8';
+  return {
+    name: name || 'You',
+    skin: SKINS[av.skin] ? av.skin : 'wheat',
+    face: 'oval',
+    hair: av.hair || 'tousled',
+    hairC: 'black',
+    eyes: lk.eyes,
+    brows: lk.brows,
+    mouth: lk.mouth,
+    outfit: av.outfit || 'shirt',
+    pin: '#24305f',
+    tee: bg,
+    tie: ['#22305e', '#c33a2e'],
+    acc: glasses,
+    bg
+  };
+}
+
+export function applyAvatar(av, name) {
+  Object.assign(CHARACTER_LOOKS.you, avatarToLook(av, name));
+}
 
 function tintHex(hex, amt) {
   const n = parseInt(hex.slice(1), 16);

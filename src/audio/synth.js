@@ -9,17 +9,49 @@ let classroomReq = null;
 let muted = false;
 let roomEnabled = true;
 
-function loadClassroomBuffer() {
-  if (classroomBuf) return Promise.resolve(classroomBuf);
-  if (classroomReq) return classroomReq;
-  classroomReq = fetch('/audio/classroom.wav')
+const CLIP_URLS = ['/audio/react-self.wav', '/audio/react-edge-1.wav', '/audio/react-edge-2.wav', '/audio/react-ko.wav'];
+const clipBufs = new Map();
+const clipReqs = new Map();
+
+function loadClipBuffer(url) {
+  if (clipBufs.has(url)) return Promise.resolve(clipBufs.get(url));
+  if (clipReqs.has(url)) return clipReqs.get(url);
+  const req = fetch(url)
     .then(r => (r.ok ? r.arrayBuffer() : null))
     .then(buf => (buf && ctx ? ctx.decodeAudioData(buf) : null))
     .then(decoded => {
-      if (decoded) classroomBuf = decoded;
-      return classroomBuf;
+      if (decoded) clipBufs.set(url, decoded);
+      return decoded || null;
     })
     .catch(() => null);
+  clipReqs.set(url, req);
+  return req;
+}
+
+function playClip(url, gain = 0.65) {
+  if (!ensureAudio() || muted) return;
+  const playBuf = buf => {
+    if (!buf || !ctx || muted) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const amp = ctx.createGain();
+    amp.gain.value = gain;
+    src.connect(amp);
+    sendToBus(amp, 0.25);
+    src.start(ctx.currentTime);
+  };
+  const cached = clipBufs.get(url);
+  if (cached) playBuf(cached);
+  else loadClipBuffer(url).then(playBuf);
+}
+
+function loadClassroomBuffer() {
+  if (classroomBuf) return Promise.resolve(classroomBuf);
+  if (classroomReq) return classroomReq;
+  classroomReq = loadClipBuffer('/audio/classroom.wav').then(decoded => {
+    if (decoded) classroomBuf = decoded;
+    return classroomBuf;
+  });
   return classroomReq;
 }
 let lastHitTime = 0;
@@ -133,6 +165,7 @@ export const SoundEngine = {
   unlock() {
     const c = ensureAudio();
     if (c && c.state === 'suspended') c.resume();
+    if (c) CLIP_URLS.forEach(u => loadClipBuffer(u));
   },
   get muted() {
     return muted;
@@ -342,6 +375,16 @@ export const SoundEngine = {
     src.start(t);
     src.stop(t + 0.22);
     pingOsc(t + 0.02, 1650, 0.04, 0.09, 'triangle', 0.4);
+  },
+  edgeSave() {
+    this._edgeAlt = !this._edgeAlt;
+    playClip(this._edgeAlt ? '/audio/react-edge-1.wav' : '/audio/react-edge-2.wav', 0.72);
+  },
+  knockCheer() {
+    playClip('/audio/react-ko.wav', 0.78);
+  },
+  selfFall() {
+    playClip('/audio/react-self.wav', 0.78);
   },
   sting(win) {
     if (!ensureAudio() || muted) return;

@@ -138,6 +138,7 @@ export class MatchController {
     for (const b of world.bodies) this.stage.syncPen(b);
 
     this.turnsTaken = 0;
+    this._lastEdgeSaveTurn = -99;
     this.turn = this.starter;
     this.state = 'intro';
     this.koCam = null;
@@ -288,6 +289,7 @@ export class MatchController {
       this.net.send({ t: 'shot', s: executed.s, dir: executed.dir, power: executed.power, mode: executed.mode });
     }
     this.pendingState = null;
+    this._edgeSnap = this.world.bodies.map(b => (b.state === 'alive' ? edgeDist(this.world, b.x, b.y) : 99));
     this.flicks[this.turn]++;
     this.maxSpin = 0;
     SoundEngine.flick(shot.power);
@@ -304,6 +306,24 @@ export class MatchController {
     this.hidePowerTag();
     if (!isRemote && !this.players[this.turn].ai && this.opts.onTutorial) this.opts.onTutorial();
     this.updateHud();
+  }
+
+  checkEdgeSave(shooter) {
+    const anyOnEdge = this.world.bodies.some(b => b.state === 'alive' && edgeDist(this.world, b.x, b.y) < 4.2);
+    if (!anyOnEdge) {
+      this._lastEdgeSaveTurn = -99;
+      return false;
+    }
+    const activeAlive = this.world.bodies.filter(b => b.state === 'alive').length;
+    if (this.turnsTaken - this._lastEdgeSaveTurn < activeAlive + 1) return false;
+    const hitEdge = this.world.bodies.some((b, idx) => {
+      if (b.state !== 'alive') return false;
+      const d = edgeDist(this.world, b.x, b.y);
+      const prev = this._edgeSnap?.[idx] ?? 99;
+      return d < 4.2 && (prev >= 4.2 || b.touched || idx === shooter);
+    });
+    if (hitEdge) this._lastEdgeSaveTurn = this.turnsTaken;
+    return hitEdge;
   }
 
   resolveTurn() {
@@ -344,6 +364,8 @@ export class MatchController {
           this.say('hit');
         }
       }
+
+      if (this.checkEdgeSave(shooter)) SoundEngine.edgeSave();
 
       this.turnsTaken++;
       if (this.turnsTaken >= this.turnLimit) {
@@ -389,6 +411,8 @@ export class MatchController {
     if (newlyDead.length) {
       const names = newlyDead.map(i => this.players[i].name).join(' & ');
       this.toast(`${names} out · ${alive.length} left`);
+    } else if (this.checkEdgeSave(shooter)) {
+      SoundEngine.edgeSave();
     }
 
     this.turnsTaken++;
@@ -532,6 +556,7 @@ export class MatchController {
     const s = (hit[0] - body.x) * ca + (hit[1] - body.y) * sa;
     this.aim = { s: clamp(s, body.t0 + 0.2, body.t1 - 0.2), sx: cx, sy: cy, power: 0 };
     this._aimNotch = 0;
+    byId('react-menu')?.classList.add('hidden');
     this.stage.rig.handheld = this.topView ? 0 : 0.15;
     SoundEngine.penTap(body.P.segs[0].cat);
     this.updateAim();
@@ -558,7 +583,7 @@ export class MatchController {
     const a = this.aim;
     this.aim = null;
     this.stage.rig.handheld = this.topView ? 0 : 0.5;
-    if (a.power >= 0.05 && this.humanTurn()) {
+    if (!a.cancel && a.power >= 0.05 && this.humanTurn()) {
       this.fire({ s: a.s, dir: a.dir, power: a.power, mode: this.modes[this.turn] });
     } else {
       this.stage.hideAim();
@@ -581,14 +606,15 @@ export class MatchController {
     const maxPullPx = clamp(Math.min(this.stage.view.w, this.stage.view.h) * 0.3, 130, 300);
     a.power = Math.min(1, Math.hypot(scrX - a.sx, scrY - a.sy) / maxPullPx);
 
-    const finger = this.stage.pick(a.sx, a.sy, body.P.rmax) || [px, py];
+    const picked = this.stage.pick(a.sx, a.sy, body.P.rmax);
+    const finger = picked || [px, py];
     a.fx = finger[0];
     a.fy = finger[1];
     a.rawDir = Math.atan2(py - finger[1], px - finger[0]);
 
     const clamped = clampFingerAngle(body, a.s, a.rawDir);
     a.dir = clamped.dir;
-    a.clamped = clamped.clamped && a.power > 0.05;
+    a.clamped = clamped.clamped && a.power > 0.08;
     a.px = px;
     a.py = py;
 
@@ -598,14 +624,23 @@ export class MatchController {
       SoundEngine.aimTick(a.power);
     }
 
-    this.preview(body, a);
-    this.drawAim(body, a);
+    const overPen = !!picked && body.surfaceDist(picked[0], picked[1]) < 0.45;
+    if (!overPen && a.power >= 0.05) a.pulled = true;
+    a.cancel = overPen || a.power < 0.05;
+
+    if (a.cancel) {
+      this.stage.hideAim();
+    } else {
+      this.preview(body, a);
+      this.drawAim(body, a);
+    }
 
     if (this.online && this.time - (this.lastAimSent || 0) > 0.1) {
       this.lastAimSent = this.time;
-      this.net.send({ t: 'aim', s: a.s, dir: a.dir, power: a.power });
+      this.net.send({ t: 'aim', s: a.s, dir: a.dir, power: a.cancel ? 0 : a.power });
     }
-    this.showPowerTag(a);
+    if (a.cancel && !a.pulled) this.hidePowerTag();
+    else this.showPowerTag(a);
   }
 
   preview(body, a) {
@@ -652,6 +687,13 @@ export class MatchController {
     const x = clamp(a.sx, 64, this.stage.view.w - 64);
     const y = clamp(a.sy + 30, 60, this.stage.view.h - 150);
     el.style.transform = `translate(${x}px, ${y}px)`;
+    if (a.cancel) {
+      el.querySelector('b').textContent = '✕';
+      el.querySelector('span').textContent = 'Cancel';
+      el.querySelector('i').style.width = '0%';
+      el.dataset.level = 'cancel';
+      return;
+    }
     const spin = Math.abs(a.omega || 0);
     const label = a.clamped ? 'finger slides' : spin > 25 ? 'big spin' : spin > 8 ? 'spin + slide' : 'straight';
     el.querySelector('b').textContent = Math.round(a.power * 100) + '%';
@@ -832,6 +874,8 @@ export class MatchController {
         if (ev.j > 2200) this.hitStop = 0.05;
       } else if (ev.type === 'fall') {
         if (!this.koCam) this.startKoCam(ev.body);
+        if (ev.body.owner === this.lastShooter) SoundEngine.selfFall();
+        else SoundEngine.knockCheer();
         vibrate([30, 40, 60]);
       } else if (ev.type === 'floor') {
         SoundEngine.floor(ev.v, ev.body.P.segs[0].cat);
@@ -852,6 +896,8 @@ export class MatchController {
     } else if (msg.t === 'state' && msg.turn !== this.local) {
       this.pendingState = msg;
       this.pendingAt = this.time;
+    } else if (msg.t === 'react') {
+      this.showReact(msg.from, msg.val);
     }
   }
 
@@ -935,9 +981,56 @@ export class MatchController {
     this._bubbleT = setTimeout(() => el.classList.remove('show'), 3200);
   }
 
+  canReact() {
+    return !!this.online;
+  }
+
+  sendReact(val) {
+    if (this.over || !this.canReact() || !val) return;
+    const from = this.local;
+    byId('react-menu')?.classList.add('hidden');
+    this.showReact(from, val);
+    this.net?.send({ t: 'react', from, val });
+  }
+
+  showReact(from, val) {
+    const isEmoji = ['😂', '😮', '😤', '👏', '🔥', '😭'].includes(val);
+    SoundEngine.ui();
+    this.reacts = this.reacts || {};
+    clearTimeout(this.reacts[from]?.t);
+    this.reacts[from] = {
+      val,
+      isEmoji,
+      t: setTimeout(() => {
+        if (this.reacts) delete this.reacts[from];
+        if (this.multi) this.updateHud();
+        else {
+          const el = byId(from === 1 ? 'react-pop-right' : 'react-pop-left');
+          if (el) el.classList.remove('show');
+        }
+      }, 2600)
+    };
+    if (this.multi) {
+      this.updateHud();
+      return;
+    }
+    const pop = byId(from === 1 ? 'react-pop-right' : 'react-pop-left');
+    if (!pop) return;
+    pop.textContent = val;
+    pop.classList.toggle('emoji', isEmoji);
+    pop.classList.remove('show');
+    void pop.offsetWidth;
+    pop.classList.add('show');
+  }
+
   setupHud() {
+    this.reacts = {};
     document.body.classList.toggle('multi-hud', this.multi);
     byId('hud-multi').classList.toggle('hidden', !this.multi);
+    byId('react-wrap')?.classList.toggle('hidden', !this.canReact());
+    byId('react-menu')?.classList.add('hidden');
+    byId('react-pop-left')?.classList.remove('show');
+    byId('react-pop-right')?.classList.remove('show');
     if (this.multi) return;
     this.players.forEach((p, idx) => {
       const slot = idx === 0 ? 'p1' : 'p2';
@@ -961,10 +1054,12 @@ export class MatchController {
           const avHtml = p.face
             ? renderPortrait(p.face, { plain: true, zoom: 1.7 })
             : p.initials || p.name[0];
+          const r = this.reacts?.[idx];
           return `<div class="hm-card ${idx === this.turn ? 'active' : ''} ${dead ? 'out' : ''}" style="--pc:${col}">
             <div class="av ${p.face ? 'has-face' : ''}">${avHtml}</div>
             <div class="nm">${p.name}</div>
             <div class="mv">${dead ? 'OUT' : `${left}m`}</div>
+            ${r ? `<div class="hm-react ${r.isEmoji ? 'emoji' : ''}">${r.val}</div>` : ''}
           </div>`;
         })
         .join('');
@@ -1018,6 +1113,11 @@ export class MatchController {
     this.stage.letterbox = false;
     this.stage.aperture = null;
     this.hidePowerTag();
+    byId('react-wrap')?.classList.add('hidden');
+    byId('react-menu')?.classList.add('hidden');
+    byId('react-pop-left')?.classList.remove('show');
+    byId('react-pop-right')?.classList.remove('show');
+    if (this.reacts) Object.values(this.reacts).forEach(r => clearTimeout(r.t));
     byId('bubble').classList.remove('show');
     byId('banner').classList.remove('show');
     SoundEngine.ambience(false);
