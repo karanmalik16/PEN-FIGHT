@@ -13,6 +13,17 @@ const HAIRS = {
 };
 
 export const AVATAR_OPTIONS = {
+  gender: [
+    ['boy', 'Boy'],
+    ['girl', 'Girl']
+  ],
+  face: [
+    ['oval', 'Oval'],
+    ['round', 'Round'],
+    ['square', 'Square'],
+    ['heart', 'Heart'],
+    ['long', 'Long']
+  ],
   skin: Object.keys(SKINS),
   hair: [
     ['tousled', 'Tousled'],
@@ -39,7 +50,8 @@ export const AVATAR_OPTIONS = {
     ['sweater', 'Sweater'],
     ['pinafore', 'Pinafore'],
     ['sports', 'Sports'],
-    ['blazer', 'Blazer']
+    ['blazer', 'Blazer'],
+    ['hoodie', 'Hoodie']
   ],
   glasses: [
     ['none', 'None'],
@@ -50,22 +62,39 @@ export const AVATAR_OPTIONS = {
   bg: ['#5fe0a8', '#4fb6ff', '#ff6fae', '#ffb347', '#a28bff', '#ff5a5a', '#f5c542', '#58d6c9']
 };
 
+export const AVATAR_PRESETS = [
+  { id: 'ace', label: 'Backbench', gender: 'boy', face: 'oval', skin: 'wheat', hair: 'tousled', look: 'fierce', outfit: 'shirt', glasses: 'none', bg: '#5fe0a8' },
+  { id: 'blitz', label: 'Blitz', gender: 'boy', face: 'round', skin: 'medium', hair: 'spiky', look: 'grin', outfit: 'sports', glasses: 'none', bg: '#4fb6ff' },
+  { id: 'prefect', label: 'Prefect', gender: 'boy', face: 'square', skin: 'light', hair: 'sidePart', look: 'calm', outfit: 'blazer', glasses: 'squareGlasses', bg: '#f5c542' },
+  { id: 'shadow', label: 'Rebel', gender: 'boy', face: 'long', skin: 'deep', hair: 'fringe', look: 'smirk', outfit: 'hoodie', glasses: 'none', bg: '#ff5a5a' },
+  { id: 'spark', label: 'Captain', gender: 'girl', face: 'oval', skin: 'wheat', hair: 'ponytail', look: 'fierce', outfit: 'sports', glasses: 'none', bg: '#ff6fae' },
+  { id: 'scholar', label: 'Scholar', gender: 'girl', face: 'heart', skin: 'light', hair: 'bobBand', look: 'calm', outfit: 'sweater', glasses: 'roundGlasses', bg: '#a28bff' },
+  { id: 'cheekyG', label: 'Ace', gender: 'girl', face: 'round', skin: 'medium', hair: 'plaits', look: 'cheeky', outfit: 'pinafore', glasses: 'none', bg: '#ffb347' },
+  { id: 'coolG', label: 'Cool', gender: 'girl', face: 'long', skin: 'brown', hair: 'fringe', look: 'smirk', outfit: 'blazer', glasses: 'shades', bg: '#58d6c9' }
+];
+
+const FACE_SHAPES = ['oval', 'round', 'square', 'heart', 'long'];
+
 export function avatarToLook(av = {}, name = 'You') {
   const lk = AVATAR_OPTIONS.look[av.look] || AVATAR_OPTIONS.look.fierce;
   const glasses = av.glasses && av.glasses !== 'none' ? [av.glasses] : [];
   const bg = AVATAR_OPTIONS.bg.includes(av.bg) ? av.bg : '#5fe0a8';
+  const gender = av.gender === 'girl' ? 'girl' : 'boy';
+  const face = FACE_SHAPES.includes(av.face) ? av.face : 'oval';
   return {
     name: name || 'You',
+    gender,
     skin: SKINS[av.skin] ? av.skin : 'wheat',
-    face: 'oval',
-    hair: av.hair || 'tousled',
+    face,
+    hair: av.hair || (gender === 'girl' ? 'ponytail' : 'tousled'),
     hairC: 'black',
     eyes: lk.eyes,
     brows: lk.brows,
     mouth: lk.mouth,
-    outfit: av.outfit || 'shirt',
+    outfit: av.outfit || (gender === 'girl' ? 'pinafore' : 'shirt'),
     pin: '#24305f',
     tee: bg,
+    hood: '#24262b',
     tie: ['#22305e', '#c33a2e'],
     acc: glasses,
     bg
@@ -179,8 +208,8 @@ export function renderPortrait(who, opts = {}) {
   if (look.hair === 'plaits' || look.hair === 'bobBand') {
     push(`<path d="M${100 - halfW - 6},${top + 30} C${100 - halfW - 12},${top + 80} ${100 - halfW + 2},${chinY + 4} ${100 - halfW + 8},${chinY + 10} L${100 + halfW - 8},${chinY + 10} C${100 + halfW - 2},${chinY + 4} ${100 + halfW + 12},${top + 80} ${100 + halfW + 6},${top + 30}Z" fill="${hairCol}" ${stroke()}/>`);
   }
-  if (look.hair === 'fringe' || look.outfit === 'hoodie') {
-    push(`<path d="M${100 - halfW - 20},${top + 60} C${100 - halfW - 26},${top - 6} ${100 + halfW + 26},${top - 6} ${100 + halfW + 20},${top + 60} L${100 + halfW + 26},${chinY + 30} L${100 - halfW - 26},${chinY + 30}Z" fill="${look.hood}" ${stroke()}/>`);
+  if (look.outfit === 'hoodie') {
+    push(`<path d="M${100 - halfW - 20},${top + 60} C${100 - halfW - 26},${top - 6} ${100 + halfW + 26},${top - 6} ${100 + halfW + 20},${top + 60} L${100 + halfW + 26},${chinY + 30} L${100 - halfW - 26},${chinY + 30}Z" fill="${look.hood || '#24262b'}" ${stroke()}/>`);
   }
 
   const neckY = chinY - 14;
@@ -278,8 +307,12 @@ export function renderPortrait(who, opts = {}) {
     }
     return `<path d="M${ex - 8},${eyeY + 1} L${ex + 8},${eyeY - 2 * side * -1 - 2} Q${ex + 6},${eyeY + 8} ${ex},${eyeY + 7} Q${ex - 7},${eyeY + 6} ${ex - 8},${eyeY + 1}Z" fill="#fff" ${stroke(2.4)}/><circle cx="${ex}" cy="${eyeY + 2.5}" r="3.2" fill="${INK}"/><circle cx="${ex + 1.2}" cy="${eyeY + 1.2}" r="1" fill="#fff"/>`;
   };
-  const scaleEye = (ex, inner) => `<g transform="translate(${ex} ${eyeY}) scale(1.28) translate(${-ex} ${-eyeY})">${inner}</g>`;
-  push(scaleEye(100 - eyeOff, drawEye(100 - eyeOff, -1)) + scaleEye(100 + eyeOff, drawEye(100 + eyeOff, 1)));
+  const lash = (ex, side) =>
+    look.gender === 'girl' && look.eyes !== 'sparkle' && !(look.hair === 'fringe' && side > 0)
+      ? `<path d="M${ex + side * 7},${eyeY - 4} l${side * 3.5},-2.5 M${ex + side * 6},${eyeY - 6.5} l${side * 2},-3" ${stroke(1.9)}/>`
+      : '';
+  const scaleEye = (ex, side, inner) => `<g transform="translate(${ex} ${eyeY}) scale(1.28) translate(${-ex} ${-eyeY})">${inner}${lash(ex, side)}</g>`;
+  push(scaleEye(100 - eyeOff, -1, drawEye(100 - eyeOff, -1)) + scaleEye(100 + eyeOff, 1, drawEye(100 + eyeOff, 1)));
 
   const browY = eyeY - 15;
   const drawBrow = (bx, side) => {
@@ -302,8 +335,9 @@ export function renderPortrait(who, opts = {}) {
   if (has('freckles')) {
     push([[-18, 18], [-14, 22], [-21, 23], [16, 19], [20, 23], [13, 23]].map(([dx, dy]) => `<circle cx="${100 + dx}" cy="${eyeY + dy}" r="1.1" fill="${tintHex(skin, -0.4)}"/>`).join(''));
   }
-  if (has('blush')) {
-    push(`<ellipse cx="80" cy="${eyeY + 20}" rx="6" ry="3" fill="#ff7aa8" opacity="0.55"/><ellipse cx="120" cy="${eyeY + 20}" rx="6" ry="3" fill="#ff7aa8" opacity="0.55"/>`);
+  if (has('blush') || look.gender === 'girl') {
+    const bo = has('blush') ? 0.55 : 0.28;
+    push(`<ellipse cx="80" cy="${eyeY + 20}" rx="6" ry="3" fill="#ff7aa8" opacity="${bo}"/><ellipse cx="120" cy="${eyeY + 20}" rx="6" ry="3" fill="#ff7aa8" opacity="${bo}"/>`);
   }
 
   const mouthY = eyeY + 34 * (look.face === 'long' ? 1.08 : 1);

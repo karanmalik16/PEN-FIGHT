@@ -226,6 +226,17 @@ export class Room {
           players
         };
       }
+      case 'info': {
+        const rule = RULES.includes(msg.rule) ? msg.rule : 'straight';
+        return {
+          t: 'info',
+          rule,
+          mods: !!msg.mods,
+          keeps: !!msg.keeps,
+          desk: DESKS[msg.desk] ? msg.desk : 'classic',
+          count: cleanNum(msg.count, 2, 5) ?? 2
+        };
+      }
       case 'lobby': {
         if (!Array.isArray(msg.names)) return null;
         return {
